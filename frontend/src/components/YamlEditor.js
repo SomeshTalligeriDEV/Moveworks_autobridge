@@ -1,38 +1,49 @@
-import React, { useState, useEffect } from 'react';
-import axios from 'axios';
+import React, { useState, useEffect, useCallback } from 'react';
+import { useGenerateYaml } from '@/hooks/useApiCall';
+import { useYamlValidator } from '@/hooks/useYamlValidator';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { toast } from 'sonner';
-import { Loader2, Code2, Download, RefreshCw } from 'lucide-react';
+import { Loader2, Code2, Download, RefreshCw, AlertCircle, CheckCircle2, Info } from 'lucide-react';
 import Editor from '@monaco-editor/react';
+import { storage } from '@/utils/storage';
+import { motion } from 'framer-motion';
+import { Badge } from '@/components/ui/badge';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 
-const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
-const API = `${BACKEND_URL}/api`;
-
-const YamlEditor = ({ parsedSchema, onYamlGenerated, yamlContent, setYamlContent }) => {
-  const [loading, setLoading] = useState(false);
+const YamlEditor = ({ parsedSchema, onYamlGenerated, yamlContent, setYamlContent, connectorId }) => {
   const [editorContent, setEditorContent] = useState(yamlContent);
+  const [lastSaved, setLastSaved] = useState(null);
+  const validation = useYamlValidator(editorContent);
 
+  // Sync with parent state
   useEffect(() => {
     setEditorContent(yamlContent);
   }, [yamlContent]);
 
-  const handleRegenerate = async () => {
-    setLoading(true);
-    try {
-      const response = await axios.post(`${API}/generate-yaml`, {
-        parsed_schema: parsedSchema
-      });
-      const { yaml_content, connector_id } = response.data;
-      setEditorContent(yaml_content);
-      setYamlContent(yaml_content);
-      onYamlGenerated(yaml_content, connector_id);
-      toast.success('YAML regenerated successfully!');
-    } catch (error) {
-      toast.error('Failed to regenerate YAML');
-    } finally {
-      setLoading(false);
+  // Auto-save to localStorage - debounced for performance
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      if (editorContent && editorContent !== yamlContent) {
+        storage.saveYaml(editorContent);
+        setYamlContent(editorContent);
+        setLastSaved(new Date());
+      }
+    }, 1000); // 1s debounce - feels responsive
+
+    return () => clearTimeout(timer);
+  }, [editorContent]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const generateYaml = useGenerateYaml({
+    onSuccess: (data) => {
+      setEditorContent(data.yaml_content);
+      setYamlContent(data.yaml_content);
+      onYamlGenerated(data.yaml_content, data.connector_id);
     }
+  });
+
+  const handleRegenerate = () => {
+    generateYaml.mutate({ parsed_schema: parsedSchema });
   };
 
   const handleDownload = () => {
@@ -40,31 +51,90 @@ const YamlEditor = ({ parsedSchema, onYamlGenerated, yamlContent, setYamlContent
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `connector-${Date.now()}.yaml`;
+    a.download = `${parsedSchema?.name || 'connector'}-${connectorId || Date.now()}.yaml`;
     a.click();
     URL.revokeObjectURL(url);
-    toast.success('YAML downloaded');
+    toast.success('YAML downloaded!');
   };
 
-  const handleEditorChange = (value) => {
-    setEditorContent(value);
-    setYamlContent(value);
-  };
+  const handleEditorChange = useCallback((value) => {
+    setEditorContent(value || '');
+  }, []);
 
   return (
-    <div className="space-y-4">
+    <motion.div
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      className="space-y-4"
+    >
       <Card className="bg-slate-900/50 border-slate-700">
         <CardHeader>
-          <CardTitle className="text-white flex items-center gap-2">
-            <Code2 className="w-5 h-5 text-purple-400" />
-            Generated YAML Connector
-          </CardTitle>
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <CardTitle className="text-white flex items-center gap-2">
+                <Code2 className="w-5 h-5 text-purple-400" />
+                YAML Connector
+                <TooltipProvider>
+                  <Tooltip>
+                    <TooltipTrigger>
+                      <Info className="w-4 h-4 text-slate-500" />
+                    </TooltipTrigger>
+                    <TooltipContent>
+                      <p className="text-xs">Edit freely - auto-saves to localStorage</p>
+                    </TooltipContent>
+                  </Tooltip>
+                </TooltipProvider>
+              </CardTitle>
+            </div>
+            <div className="flex items-center gap-2">
+              {/* Validation status */}
+              {validation.isValid ? (
+                <Badge variant="outline" className="bg-emerald-500/10 text-emerald-400 border-emerald-500/30">
+                  <CheckCircle2 className="w-3 h-3 mr-1" />
+                  Valid
+                </Badge>
+              ) : (
+                <Badge variant="outline" className="bg-red-500/10 text-red-400 border-red-500/30">
+                  <AlertCircle className="w-3 h-3 mr-1" />
+                  {validation.errors.length} errors
+                </Badge>
+              )}
+              {/* Auto-save indicator */}
+              {lastSaved && (
+                <span className="text-xs text-slate-500">
+                  Saved {lastSaved.toLocaleTimeString()}
+                </span>
+              )}
+            </div>
+          </div>
           <CardDescription className="text-slate-400">
-            Review and edit the AI-generated connector configuration
+            AI-generated connector - edit to customize field mappings
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          {/* Editor */}
+          {/* Validation Messages */}
+          {(validation.errors.length > 0 || validation.warnings.length > 0) && (
+            <motion.div
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: 'auto' }}
+              className="space-y-2"
+            >
+              {validation.errors.map((err, idx) => (
+                <div key={idx} className="flex items-start gap-2 p-3 bg-red-500/10 border border-red-500/30 rounded-lg">
+                  <AlertCircle className="w-4 h-4 text-red-400 mt-0.5" />
+                  <p className="text-sm text-red-400">{err}</p>
+                </div>
+              ))}
+              {validation.warnings.map((warn, idx) => (
+                <div key={idx} className="flex items-start gap-2 p-3 bg-yellow-500/10 border border-yellow-500/30 rounded-lg">
+                  <Info className="w-4 h-4 text-yellow-400 mt-0.5" />
+                  <p className="text-sm text-yellow-400">{warn}</p>
+                </div>
+              ))}
+            </motion.div>
+          )}
+
+          {/* Monaco Editor */}
           <div className="border border-slate-700 rounded-lg overflow-hidden">
             <Editor
               height="500px"
@@ -79,6 +149,12 @@ const YamlEditor = ({ parsedSchema, onYamlGenerated, yamlContent, setYamlContent
                 scrollBeyondLastLine: false,
                 automaticLayout: true,
                 tabSize: 2,
+                wordWrap: 'on',
+                formatOnPaste: true,
+                formatOnType: true,
+                // Quick hack for better UX
+                quickSuggestions: true,
+                suggestOnTriggerCharacters: true,
               }}
             />
           </div>
@@ -88,16 +164,16 @@ const YamlEditor = ({ parsedSchema, onYamlGenerated, yamlContent, setYamlContent
             <Button
               variant="outline"
               onClick={handleRegenerate}
-              disabled={loading}
+              disabled={generateYaml.isPending}
               data-testid="btn-regenerate-yaml"
               className="border-slate-600 text-slate-300 hover:bg-slate-800"
             >
-              {loading ? (
+              {generateYaml.isPending ? (
                 <Loader2 className="w-4 h-4 mr-2 animate-spin" />
               ) : (
                 <RefreshCw className="w-4 h-4 mr-2" />
               )}
-              Regenerate
+              Regenerate with AI
             </Button>
             <Button
               variant="outline"
@@ -106,35 +182,48 @@ const YamlEditor = ({ parsedSchema, onYamlGenerated, yamlContent, setYamlContent
               className="border-slate-600 text-slate-300 hover:bg-slate-800"
             >
               <Download className="w-4 h-4 mr-2" />
-              Download YAML
+              Download
             </Button>
           </div>
 
-          {/* Schema Info */}
-          <div className="mt-4 p-4 bg-slate-800/50 rounded-lg border border-slate-700">
-            <h4 className="text-sm font-semibold text-slate-300 mb-2">Parsed Schema Info</h4>
-            <div className="grid grid-cols-2 gap-4 text-sm">
-              <div>
-                <span className="text-slate-400">Name:</span>
-                <span className="text-white ml-2">{parsedSchema?.name}</span>
-              </div>
-              <div>
-                <span className="text-slate-400">Base URL:</span>
-                <span className="text-white ml-2">{parsedSchema?.base_url}</span>
-              </div>
-              <div>
-                <span className="text-slate-400">Auth Type:</span>
-                <span className="text-white ml-2">{parsedSchema?.auth_type}</span>
-              </div>
-              <div>
-                <span className="text-slate-400">Endpoints:</span>
-                <span className="text-white ml-2">{parsedSchema?.endpoints?.length || 0}</span>
+          {/* Schema Info - dynamic from parsed data */}
+          {parsedSchema && (
+            <div className="mt-4 p-4 bg-slate-800/50 rounded-lg border border-slate-700">
+              <h4 className="text-sm font-semibold text-slate-300 mb-3 flex items-center gap-2">
+                <Info className="w-4 h-4" />
+                Source API Info
+              </h4>
+              <div className="grid grid-cols-2 gap-4 text-sm">
+                <div>
+                  <span className="text-slate-400">Name:</span>
+                  <span className="text-white ml-2">{parsedSchema.name}</span>
+                </div>
+                <div>
+                  <span className="text-slate-400">Base URL:</span>
+                  <span className="text-white ml-2 font-mono text-xs">{parsedSchema.base_url}</span>
+                </div>
+                <div>
+                  <span className="text-slate-400">Auth:</span>
+                  <Badge variant="outline" className="ml-2">{parsedSchema.auth_type}</Badge>
+                </div>
+                <div>
+                  <span className="text-slate-400">Endpoints:</span>
+                  <span className="text-white ml-2 font-bold">{parsedSchema.endpoints?.length || 0}</span>
+                </div>
               </div>
             </div>
+          )}
+
+          {/* Pro tip */}
+          <div className="flex items-start gap-2 p-3 bg-indigo-500/10 border border-indigo-500/30 rounded-lg">
+            <Info className="w-4 h-4 text-indigo-400 mt-0.5" />
+            <p className="text-xs text-indigo-300">
+              <strong>Pro tip:</strong> Map response fields to Moveworks agent format (e.g., response.data.name → agent.enriched_user) for better integration
+            </p>
           </div>
         </CardContent>
       </Card>
-    </div>
+    </motion.div>
   );
 };
 
