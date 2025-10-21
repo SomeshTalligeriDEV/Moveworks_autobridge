@@ -1,0 +1,17 @@
+{
+  "connector_name": "Test HR API",
+  "success": true,
+  "results": [
+    {
+      "endpoint_id": "get__db_employees",
+      "method": "GET",
+      "url": "http://localhost:5001/db/employees",
+      "success": true,
+      "status_code": 200,
+      "response_preview": "{'count': 3, 'data': [{'department': 'Engineering', 'email': 'john.doe@company.com', 'id': '123', 'manager': 'Jane Smith', 'name': 'John Doe', 'status': 'active'}, {'department': 'HR', 'email': 'alice.j@company.com', 'id': '124', 'manager': 'Bob Brown', 'name': 'Alice Johnson', 'status': 'active'}, {'department': 'Sales', 'email': 'bob.w@company.com', 'id': '125', 'manager': 'Carol White', 'name': 'Bob Wilson', 'status': 'active'}]}",
+      "latency_ms": 7
+    }
+  ],
+  "timestamp": "2025-10-21T03:46:43.614516+00:00",
+  "log_type": "test"
+}

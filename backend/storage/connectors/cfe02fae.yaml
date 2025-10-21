@@ -1,0 +1,21 @@
+name: "Test HR API"
+version: "1.0"
+base_url: "http://localhost:5001"
+auth:
+  type: "none"
+  credentials_env: ""
+endpoints:
+  - id: "get__db_employees"
+    method: "GET"
+    path: "/db/employees"
+    params: []
+    body_schema:
+      type: object
+      properties: {}
+    response_mapping:
+      fields:
+        - source: "response.data"
+          target: "agent.employees"
+    action_mapping:
+      triggers: ["incident_create", "query_enrich"]
+      output_format: "json"
