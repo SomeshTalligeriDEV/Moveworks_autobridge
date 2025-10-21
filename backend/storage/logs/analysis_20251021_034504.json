@@ -1,0 +1,39 @@
+{
+  "name": "HR Legacy API",
+  "parsed_schema": {
+    "name": "HR Legacy API",
+    "base_url": "http://localhost:5001",
+    "auth_type": "bearer",
+    "endpoints": [
+      {
+        "id": "get__db_employees",
+        "method": "GET",
+        "path": "/db/employees",
+        "summary": "Get all employees",
+        "params": [],
+        "body_schema": {}
+      },
+      {
+        "id": "get__db_employees_{id}",
+        "method": "GET",
+        "path": "/db/employees/{id}",
+        "summary": "Get employee by ID",
+        "params": [
+          {
+            "name": "id",
+            "type": "string",
+            "required": true,
+            "in": "path"
+          }
+        ],
+        "body_schema": {}
+      }
+    ],
+    "metadata": {
+      "source": "openapi",
+      "version": "3.0.0"
+    }
+  },
+  "timestamp": "2025-10-21T03:45:04.789925+00:00",
+  "log_type": "analysis"
+}

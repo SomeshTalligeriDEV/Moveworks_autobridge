@@ -1,0 +1,39 @@
+name: "HR Legacy API"
+version: "1.0"
+base_url: "http://localhost:5001"
+auth:
+  type: "bearer"
+  credentials_env: "AUTH_TOKEN"
+endpoints:
+  - id: "get__db_employees"
+    method: "GET"
+    path: "/db/employees"
+    params: []
+    body_schema:
+      type: object
+      properties: {}
+    response_mapping:
+      fields:
+        - source: "response.data"
+          target: "agent.employees_list"
+    action_mapping:
+      triggers: ["incident_create", "query_enrich"]
+      output_format: "json"
+
+  - id: "get__db_employees_{id}"
+    method: "GET"
+    path: "/db/employees/{id}"
+    params:
+      - name: "id"
+        type: "string"
+        required: true
+    body_schema:
+      type: object
+      properties: {}
+    response_mapping:
+      fields:
+        - source: "response.data"
+          target: "agent.employee_details"
+    action_mapping:
+      triggers: ["incident_create", "query_enrich"]
+      output_format: "json"
