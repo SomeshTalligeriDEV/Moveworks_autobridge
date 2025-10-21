@@ -1,87 +1,124 @@
 import React, { useState } from 'react';
-import axios from 'axios';
+import { useTestConnector } from '@/hooks/useApiCall';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { toast } from 'sonner';
-import { Loader2, Play, CheckCircle2, XCircle, Clock, AlertCircle } from 'lucide-react';
+import { Loader2, Play, CheckCircle2, XCircle, AlertCircle, TrendingUp } from 'lucide-react';
 import { Progress } from '@/components/ui/progress';
-
-const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
-const API = `${BACKEND_URL}/api`;
+import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer, BarChart, Bar } from 'recharts';
+import { storage } from '@/utils/storage';
+import { motion } from 'framer-motion';
+import { Badge } from '@/components/ui/badge';
+import { Switch } from '@/components/ui/switch';
+import { Label } from '@/components/ui/label';
 
 const TestResults = ({ yamlContent, onTestCompleted, testResults }) => {
-  const [loading, setLoading] = useState(false);
   const [results, setResults] = useState(testResults);
+  const [useMock, setUseMock] = useState(true); // Default to mock for demo
 
-  const handleTest = async () => {
-    setLoading(true);
-    try {
-      const response = await axios.post(`${API}/test-connector`, {
-        yaml_content: yamlContent,
-        use_mock: true
-      });
-
-      const data = response.data;
+  const testConnector = useTestConnector({
+    onSuccess: (data) => {
       setResults(data);
       onTestCompleted(data);
-
-      if (data.success) {
-        toast.success(`All tests passed! ${data.metrics.passed}/${data.metrics.total_endpoints} endpoints`);
-      } else {
-        toast.error(`Tests failed: ${data.errors.length} errors found`);
-      }
-    } catch (error) {
-      toast.error('Failed to test connector');
-      console.error(error);
-    } finally {
-      setLoading(false);
+      // Track for KPIs
+      storage.saveMetrics({
+        action: 'test',
+        success: data.success,
+        duration: Date.now()
+      });
     }
+  });
+
+  const handleTest = () => {
+    testConnector.mutate({
+      yaml_content: yamlContent,
+      use_mock: useMock
+    });
   };
 
+  // Prepare chart data from results
+  const latencyData = results?.results
+    ?.filter(r => r.latency_ms)
+    .map((r, idx) => ({
+      name: r.endpoint_id?.substring(0, 15) || `EP${idx}`,
+      latency: r.latency_ms,
+      status: r.status_code
+    })) || [];
+
+  const statusData = results?.results
+    ?.reduce((acc, r) => {
+      const status = r.success ? 'Passed' : 'Failed';
+      acc[status] = (acc[status] || 0) + 1;
+      return acc;
+    }, {});
+
+  const chartData = statusData ? [
+    { name: 'Passed', value: statusData.Passed || 0, fill: '#10b981' },
+    { name: 'Failed', value: statusData.Failed || 0, fill: '#ef4444' }
+  ] : [];
+
   const getStatusIcon = (success) => {
-    if (success) {
-      return <CheckCircle2 className="w-5 h-5 text-emerald-400" />;
-    }
-    return <XCircle className="w-5 h-5 text-red-400" />;
+    return success 
+      ? <CheckCircle2 className="w-5 h-5 text-emerald-400" />
+      : <XCircle className="w-5 h-5 text-red-400" />;
   };
 
   const getStatusBadge = (success) => {
-    if (success) {
-      return (
-        <span className="px-2 py-1 text-xs font-semibold rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">
-          PASSED
-        </span>
-      );
-    }
-    return (
-      <span className="px-2 py-1 text-xs font-semibold rounded-full bg-red-500/10 text-red-400 border border-red-500/30">
+    return success ? (
+      <Badge variant="outline" className="bg-emerald-500/10 text-emerald-400 border-emerald-500/30">
+        PASSED
+      </Badge>
+    ) : (
+      <Badge variant="outline" className="bg-red-500/10 text-red-400 border-red-500/30">
         FAILED
-      </span>
+      </Badge>
     );
   };
 
   return (
-    <div className="space-y-4">
+    <motion.div
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      className="space-y-4"
+    >
       <Card className="bg-slate-900/50 border-slate-700">
         <CardHeader>
           <CardTitle className="text-white flex items-center gap-2">
             <Play className="w-5 h-5 text-pink-400" />
-            Test Connector
+            Connector Tests
           </CardTitle>
           <CardDescription className="text-slate-400">
-            Execute test requests to validate connector functionality
+            Execute real or mock HTTP requests to validate endpoints
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-6">
+          {/* Mock toggle - pro UX */}
+          {!results && (
+            <div className="flex items-center justify-between p-4 bg-slate-800/50 rounded-lg border border-slate-700">
+              <div className="flex items-center gap-3">
+                <Switch 
+                  id="mock-mode" 
+                  checked={useMock} 
+                  onCheckedChange={setUseMock}
+                />
+                <Label htmlFor="mock-mode" className="text-slate-300 cursor-pointer">
+                  Use Mock Server (recommended for demo)
+                </Label>
+              </div>
+              <Badge variant="outline" className={useMock ? 'bg-blue-500/10 text-blue-400' : 'bg-orange-500/10 text-orange-400'}>
+                {useMock ? 'Mock Mode' : 'Real API'}
+              </Badge>
+            </div>
+          )}
+
           {/* Test Button */}
           {!results && (
             <Button
               onClick={handleTest}
-              disabled={loading}
+              disabled={testConnector.isPending}
               data-testid="btn-run-tests"
               className="w-full bg-gradient-to-r from-pink-500 to-rose-600 hover:from-pink-600 hover:to-rose-700 text-white font-medium py-6"
             >
-              {loading ? (
+              {testConnector.isPending ? (
                 <>
                   <Loader2 className="w-5 h-5 mr-2 animate-spin" />
                   Running Tests...
@@ -95,28 +132,34 @@ const TestResults = ({ yamlContent, onTestCompleted, testResults }) => {
             </Button>
           )}
 
-          {/* Test Results Summary */}
+          {/* Test Results */}
           {results && (
-            <div className="space-y-4">
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              className="space-y-4"
+            >
               {/* Overall Status */}
               <div className="flex items-center justify-between p-4 bg-slate-800/50 rounded-lg border border-slate-700">
                 <div className="flex items-center gap-3">
                   {getStatusIcon(results.success)}
                   <div>
-                    <h4 className="text-lg font-semibold text-white">Test Results</h4>
+                    <h4 className="text-lg font-semibold text-white">
+                      {results.success ? 'All Tests Passed!' : 'Some Tests Failed'}
+                    </h4>
                     <p className="text-sm text-slate-400">
-                      {results.success ? 'All tests passed successfully' : 'Some tests failed'}
+                      {results.metrics?.passed || 0} of {results.metrics?.total_endpoints || 0} endpoints validated
                     </p>
                   </div>
                 </div>
                 {getStatusBadge(results.success)}
               </div>
 
-              {/* Metrics */}
+              {/* Metrics Grid */}
               {results.metrics && (
                 <div className="grid grid-cols-3 gap-4">
                   <div className="p-4 bg-slate-800/50 rounded-lg border border-slate-700">
-                    <p className="text-sm text-slate-400 mb-1">Total Endpoints</p>
+                    <p className="text-sm text-slate-400 mb-1">Total</p>
                     <p className="text-2xl font-bold text-white">{results.metrics.total_endpoints}</p>
                   </div>
                   <div className="p-4 bg-emerald-500/10 rounded-lg border border-emerald-500/30">
@@ -130,17 +173,46 @@ const TestResults = ({ yamlContent, onTestCompleted, testResults }) => {
                 </div>
               )}
 
-              {/* Progress Bar */}
+              {/* Success Rate Progress */}
               {results.metrics && results.metrics.total_endpoints > 0 && (
                 <div className="space-y-2">
-                  <div className="flex justify-between text-sm text-slate-400">
-                    <span>Success Rate</span>
-                    <span>{Math.round((results.metrics.passed / results.metrics.total_endpoints) * 100)}%</span>
+                  <div className="flex justify-between text-sm">
+                    <span className="text-slate-400">Success Rate</span>
+                    <span className="text-white font-semibold">
+                      {Math.round((results.metrics.passed / results.metrics.total_endpoints) * 100)}%
+                    </span>
                   </div>
                   <Progress 
                     value={(results.metrics.passed / results.metrics.total_endpoints) * 100} 
-                    className="h-2 bg-slate-700"
+                    className="h-2"
                   />
+                </div>
+              )}
+
+              {/* Charts - only show if we have data */}
+              {latencyData.length > 0 && (
+                <div className="space-y-4">
+                  <h4 className="text-sm font-semibold text-slate-300 flex items-center gap-2">
+                    <TrendingUp className="w-4 h-4" />
+                    Performance Metrics
+                  </h4>
+                  
+                  {/* Latency Chart */}
+                  <div className="p-4 bg-slate-800/50 rounded-lg border border-slate-700">
+                    <p className="text-xs text-slate-400 mb-3">Response Latency (ms)</p>
+                    <ResponsiveContainer width="100%" height={150}>
+                      <BarChart data={latencyData}>
+                        <CartesianGrid strokeDasharray="3 3" stroke="#334155" />
+                        <XAxis dataKey="name" stroke="#94a3b8" fontSize={10} />
+                        <YAxis stroke="#94a3b8" fontSize={10} />
+                        <RechartsTooltip 
+                          contentStyle={{ backgroundColor: '#1e293b', border: '1px solid #475569' }}
+                          labelStyle={{ color: '#f1f5f9' }}
+                        />
+                        <Bar dataKey="latency" fill="#6366f1" />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>
                 </div>
               )}
 
@@ -149,7 +221,7 @@ const TestResults = ({ yamlContent, onTestCompleted, testResults }) => {
                 <div className="p-4 bg-red-500/10 rounded-lg border border-red-500/30">
                   <div className="flex items-center gap-2 mb-2">
                     <AlertCircle className="w-5 h-5 text-red-400" />
-                    <h4 className="font-semibold text-red-400">Errors</h4>
+                    <h4 className="font-semibold text-red-400">Errors Detected</h4>
                   </div>
                   <ul className="space-y-1 text-sm text-red-300">
                     {results.errors.map((error, idx) => (
@@ -165,38 +237,50 @@ const TestResults = ({ yamlContent, onTestCompleted, testResults }) => {
               {/* Detailed Results */}
               {results.results && results.results.length > 0 && (
                 <div className="space-y-3">
-                  <h4 className="text-sm font-semibold text-slate-300">Endpoint Test Details</h4>
+                  <h4 className="text-sm font-semibold text-slate-300">Endpoint Details</h4>
                   {results.results.map((result, idx) => (
-                    <div
+                    <motion.div
                       key={idx}
+                      initial={{ opacity: 0, x: -10 }}
+                      animate={{ opacity: 1, x: 0 }}
+                      transition={{ delay: idx * 0.05 }}
                       data-testid={`test-result-${idx}`}
-                      className="p-4 bg-slate-800/50 rounded-lg border border-slate-700"
+                      className="p-4 bg-slate-800/50 rounded-lg border border-slate-700 hover:border-slate-600 transition-colors"
                     >
-                      <div className="flex items-center justify-between mb-2">
+                      <div className="flex items-center justify-between mb-3">
                         <div className="flex items-center gap-2">
                           {getStatusIcon(result.success)}
-                          <span className="font-mono text-sm text-white">{result.endpoint_id}</span>
+                          <span className="font-mono text-sm text-white font-semibold">{result.endpoint_id}</span>
                         </div>
                         {getStatusBadge(result.success)}
                       </div>
                       
-                      <div className="grid grid-cols-2 gap-4 text-sm mt-3">
+                      <div className="grid grid-cols-2 gap-4 text-sm">
                         {result.method && (
                           <div>
                             <span className="text-slate-400">Method:</span>
-                            <span className="text-white ml-2 font-mono">{result.method}</span>
+                            <Badge variant="outline" className="ml-2">{result.method}</Badge>
                           </div>
                         )}
                         {result.status_code && (
                           <div>
                             <span className="text-slate-400">Status:</span>
-                            <span className="text-white ml-2 font-mono">{result.status_code}</span>
+                            <Badge 
+                              variant="outline" 
+                              className={`ml-2 ${
+                                result.status_code >= 200 && result.status_code < 300 
+                                  ? 'bg-emerald-500/10 text-emerald-400' 
+                                  : 'bg-red-500/10 text-red-400'
+                              }`}
+                            >
+                              {result.status_code}
+                            </Badge>
                           </div>
                         )}
                         {result.latency_ms && (
                           <div>
                             <span className="text-slate-400">Latency:</span>
-                            <span className="text-white ml-2">{result.latency_ms}ms</span>
+                            <span className="text-white ml-2 font-mono">{result.latency_ms}ms</span>
                           </div>
                         )}
                         {result.url && (
@@ -210,7 +294,7 @@ const TestResults = ({ yamlContent, onTestCompleted, testResults }) => {
                       {result.response_preview && (
                         <div className="mt-3">
                           <p className="text-xs text-slate-400 mb-1">Response Preview:</p>
-                          <pre className="text-xs bg-slate-900 p-2 rounded border border-slate-700 overflow-x-auto text-slate-300">
+                          <pre className="text-xs bg-slate-900 p-2 rounded border border-slate-700 overflow-x-auto text-slate-300 max-h-24">
                             {result.response_preview}
                           </pre>
                         </div>
@@ -221,7 +305,7 @@ const TestResults = ({ yamlContent, onTestCompleted, testResults }) => {
                           <p className="text-xs text-red-400">{result.error}</p>
                         </div>
                       )}
-                    </div>
+                    </motion.div>
                   ))}
                 </div>
               )}
@@ -229,19 +313,23 @@ const TestResults = ({ yamlContent, onTestCompleted, testResults }) => {
               {/* Retest Button */}
               <Button
                 onClick={handleTest}
-                disabled={loading}
+                disabled={testConnector.isPending}
                 variant="outline"
                 data-testid="btn-retest"
                 className="w-full border-slate-600 text-slate-300 hover:bg-slate-800"
               >
-                <Play className="w-4 h-4 mr-2" />
+                {testConnector.isPending ? (
+                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                ) : (
+                  <Play className="w-4 h-4 mr-2" />
+                )}
                 Run Tests Again
               </Button>
-            </div>
+            </motion.div>
           )}
         </CardContent>
       </Card>
-    </div>
+    </motion.div>
   );
 };
 
