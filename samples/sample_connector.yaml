@@ -1,0 +1,62 @@
+name: HR Legacy Bridge
+version: "1.0"
+base_url: http://localhost:5001
+auth:
+  type: bearer
+  credentials_env: API_AUTH_TOKEN
+endpoints:
+  - id: get_employees
+    method: GET
+    path: /db/employees
+    params: []
+    body_schema: {}
+    response_mapping:
+      fields:
+        - source: response.data[].name
+          target: agent.enriched_users
+        - source: response.data[].department
+          target: agent.user_departments
+    action_mapping:
+      triggers:
+        - incident_create
+        - query_enrich
+      output_format: json
+
+  - id: get_employee_by_id
+    method: GET
+    path: /db/employees/{id}
+    params:
+      - name: id
+        type: string
+        required: true
+    body_schema: {}
+    response_mapping:
+      fields:
+        - source: response.data.name
+          target: agent.enriched_user
+        - source: response.data.email
+          target: agent.user_email
+        - source: response.data.department
+          target: agent.user_department
+        - source: response.data.manager
+          target: agent.user_manager
+    action_mapping:
+      triggers:
+        - incident_create
+        - user_lookup
+        - query_enrich
+      output_format: json
+
+  - id: get_departments
+    method: GET
+    path: /db/departments
+    params: []
+    body_schema: {}
+    response_mapping:
+      fields:
+        - source: response.data[].name
+          target: agent.department_list
+    action_mapping:
+      triggers:
+        - query_enrich
+      output_format: json
