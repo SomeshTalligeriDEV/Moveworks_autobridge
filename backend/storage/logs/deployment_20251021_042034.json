@@ -1,0 +1,59 @@
+{
+  "success": true,
+  "connector_name": "JSONPlaceholder",
+  "enriched_data": {
+    "user_id": "EMP123",
+    "user_name": "John Doe",
+    "department": "Engineering",
+    "manager": "Jane Smith",
+    "status": "active",
+    "fetched_at": "2025-10-21T04:20:34.401539+00:00"
+  },
+  "servicenow_incident": {
+    "result": {
+      "description": "User: John Doe\nDepartment: Engineering\nManager: Jane Smith",
+      "impact": 2,
+      "number": "INC0010123",
+      "short_description": "Access request for John Doe",
+      "state": "New",
+      "sys_id": "mock_sys_123",
+      "urgency": 3
+    }
+  },
+  "moveworks_action": {
+    "action_id": "MW_ACT_789",
+    "agent_response": "Enriched incident None with connector data",
+    "confidence_score": 0.95,
+    "enriched_fields": {
+      "department": "Engineering",
+      "fetched_at": "2025-10-21T04:20:34.401539+00:00",
+      "manager": "Jane Smith",
+      "status": "active",
+      "user_id": "EMP123",
+      "user_name": "John Doe"
+    },
+    "status": "completed"
+  },
+  "audit_log": {
+    "timestamp": "2025-10-21T04:20:34.445532+00:00",
+    "connector_name": "JSONPlaceholder",
+    "connector_version": "1.0",
+    "incident_created": null,
+    "moveworks_action": "MW_ACT_789",
+    "status": "success",
+    "steps": [
+      "Parsed connector YAML",
+      "Fetched data via connector endpoints",
+      "Created ServiceNow incident",
+      "Triggered Moveworks agent enrichment",
+      "Logged audit trail"
+    ]
+  },
+  "metrics": {
+    "integration_time_seconds": 3,
+    "error_reduction_percent": 85,
+    "automation_success": true
+  },
+  "timestamp": "2025-10-21T04:20:34.445572+00:00",
+  "log_type": "deployment"
+}

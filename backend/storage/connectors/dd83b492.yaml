@@ -1,0 +1,25 @@
+name: "JSONPlaceholder"
+version: "1.0"
+base_url: "https://jsonplaceholder.typicode.com"
+auth:
+  type: "bearer"
+  credentials_env: "AUTH_TOKEN"
+endpoints:
+  - id: "get_data"
+    method: "GET"
+    path: "/data"
+    params: []
+    body_schema:
+      type: object
+      properties: {}
+    response_mapping:
+      fields:
+        - source: "response.data.id"
+          target: "agent.id"
+        - source: "response.data.title"
+          target: "agent.title"
+        - source: "response.data.body"
+          target: "agent.body"
+    action_mapping:
+      triggers: ["incident_create", "query_enrich"]
+      output_format: "json"

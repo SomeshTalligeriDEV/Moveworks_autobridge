@@ -1,0 +1,22 @@
+{
+  "name": "JSONPlaceholder",
+  "parsed_schema": {
+    "name": "JSONPlaceholder",
+    "base_url": "https://jsonplaceholder.typicode.com",
+    "auth_type": "bearer",
+    "endpoints": [
+      {
+        "id": "get_data",
+        "method": "GET",
+        "path": "/data",
+        "params": [],
+        "body_schema": {}
+      }
+    ],
+    "metadata": {
+      "source": "url"
+    }
+  },
+  "timestamp": "2025-10-21T04:20:16.578895+00:00",
+  "log_type": "analysis"
+}
