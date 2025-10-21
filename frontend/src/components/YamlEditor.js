@@ -32,7 +32,7 @@ const YamlEditor = ({ parsedSchema, onYamlGenerated, yamlContent, setYamlContent
     }, 1000); // 1s debounce - feels responsive
 
     return () => clearTimeout(timer);
-  }, [editorContent]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [editorContent, yamlContent, setYamlContent]);
 
   const generateYaml = useGenerateYaml({
     onSuccess: (data) => {
